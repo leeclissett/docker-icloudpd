@@ -31,7 +31,7 @@ jobs:
           echo "version_tag=1.0.${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Run tests
-        run: docker run --rm -v "$PWD:/src" -w /src alpine:3.23.4 sh -c "apk add --no-progress --no-cache coreutils >/dev/null && sh tests/run_tests.sh"
+        run: docker run --rm -v "$PWD:/src" -w /src alpine:3.24.4 sh -c "apk add --no-progress --no-cache coreutils >/dev/null && sh tests/run_tests.sh"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

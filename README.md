@@ -1,7 +1,7 @@
 # docker-icloudpd (leeclissett fork)
-This is a fork of [boredazfcuk/docker-icloudpd](https://github.com/boredazfcuk/docker-icloudpd) at build 1381. It differs in three ways:
+This is a fork of [boredazfcuk/docker-icloudpd](https://github.com/boredazfcuk/docker-icloudpd) at build 1385. It differs in three ways:
 
-- iCloudPD is 1.34.0, not 1.32.3.
+- The base image is pinned to an Alpine release (`alpine:3.24.4`, what upstream's `alpine:latest` was when build 1385 was published) instead of `alpine:latest`.
 - It adds the **ignore_indexing_state** option, for accounts where every download fails with "Apple iCloud Photo Library has not finished indexing yet" (upstream issue #980). See CONFIGURATION.md.
 - Images are published to `ghcr.io/leeclissett/icloudpd`, for linux/amd64 only, with one immutable tag per build version and no `latest`.
 
