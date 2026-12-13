@@ -43,6 +43,18 @@ assert_contains()
    esac
 }
 
+assert_not_contains()
+{
+   tests_run=$((tests_run + 1))
+   case "${2}" in
+      *"${3}"*)
+         tests_failed=$((tests_failed + 1))
+         printf 'FAIL %s\n     should not contain: %s\n     actual:             %s\n' "${1}" "${3}" "${2}"
+         ;;
+      *) printf 'ok   %s\n' "${1}" ;;
+   esac
+}
+
 ##### command_line_builder ######
 
 eval "$(extract_function shell_quote)"
@@ -99,6 +111,12 @@ assert_contains "command_line_builder: quotes screenshot output path" \
 assert_contains "command_line_builder: quotes video output path" \
    "${command_line}" "--video-directory '/downloads/Videos'"
 
+live_photo_size="adjusted"
+command_line_builder
+assert_contains "command_line_builder: accepts adjusted Live Photo videos" \
+   "${command_line}" "--live-photo-size adjusted"
+live_photo_size="original"
+
 screenshot_directory=""
 skip_screenshots="true"
 command_line_builder
@@ -117,6 +135,33 @@ skip_screenshots="false"
 live_photo_directory=""
 screenshot_directory=""
 video_directory=""
+
+##### generate_cookie #####
+
+eval "$(extract_function generate_cookie)"
+cookie_file="icloudpd_test_mfa_cookie_$$"
+auth_domain="com"
+apple_id="person@example.com"
+authentication_type="MFA"
+run_as()
+{
+   printf '%s' "${1}" > /tmp/icloudpd_test_auth_command
+   printf 'X-APPLE-WEBAUTH-HSA-TRUST' > "/config/${cookie_file}"
+}
+log_info() { :; }
+log_error() { :; }
+
+mfa_no_auto_push="true"
+generate_cookie
+assert_contains "generate_cookie: disables automatic MFA push when configured" \
+   "$(cat /tmp/icloudpd_test_auth_command)" "--mfa-no-auto-push"
+
+mfa_no_auto_push="false"
+generate_cookie
+assert_not_contains "generate_cookie: leaves automatic MFA push enabled by default" \
+   "$(cat /tmp/icloudpd_test_auth_command)" "--mfa-no-auto-push"
+
+rm -f "/config/${cookie_file}" "/config/${cookie_file}.bak" "/tmp/icloudpd_test_auth_command"
 
 ##### reauth_instructions #####
 
@@ -394,6 +439,87 @@ rm -f "${warnings_logged}"
 
 unset FAKE_OUTPUT FAKE_EXIT
 rm -f /opt/icloudpd/bin/icloudpd /tmp/icloudpd/icloudpd_sync.log /tmp/icloudpd/icloudpd_download_exit_code /tmp/icloudpd/icloudpd_download_error
+
+##### reauth.sh #####
+# reauth.sh has to move the current cookie out of the way before signing in. These run the real
+# script against a stand-in for iCloudPD and check the cookie is put back when the sign-in fails.
+# REAUTH_FAKE picks what the stand-in does: "mfa" writes a cookie with the trust token, "web" a
+# cookie without it, and "fail" writes only a session file and exits 1, like a refused sign-in.
+
+reauth_conf_saved=""
+if [ -f /config/icloudpd.conf ]
+then
+   reauth_conf_saved="$(mktemp)"
+   cp -p /config/icloudpd.conf "${reauth_conf_saved}"
+fi
+mkdir -p /config /tmp/icloudpd /opt/icloudpd/bin
+printf 'user=root\napple_id=someone@example.com\nauth_china=false\n' > /config/icloudpd.conf
+reauth_cookie="/config/someoneexamplecom"
+cat > /opt/icloudpd/bin/icloudpd <<'FAKE'
+#!/bin/ash
+case "${REAUTH_FAKE}" in
+   mfa) printf 'new X-APPLE-WEBAUTH-HSA-TRUST' > /config/someoneexamplecom; printf 'new session' > /config/someoneexamplecom.session ;;
+   web) printf 'new web only' > /config/someoneexamplecom; printf 'new session' > /config/someoneexamplecom.session ;;
+   fail) printf 'half a session' > /config/someoneexamplecom.session; echo "Apple iCloud is temporary refusing to serve icloudpd"; exit 1 ;;
+esac
+FAKE
+chmod 755 /opt/icloudpd/bin/icloudpd
+
+reauth_reset()
+{
+   rm -f "${reauth_cookie}" "${reauth_cookie}.session" "${reauth_cookie}.reauth-backup" "${reauth_cookie}.session.reauth-backup"
+}
+
+reauth_seed_old_cookie()
+{
+   printf 'old X-APPLE-WEBAUTH-HSA-TRUST' > "${reauth_cookie}"
+   printf 'old session' > "${reauth_cookie}.session"
+}
+
+reauth_leftovers()
+{
+   ls /config | grep -c "reauth-backup"
+}
+
+reauth_reset; reauth_seed_old_cookie
+REAUTH_FAKE=fail /bin/ash ./reauth.sh >/tmp/icloudpd_test_reauth_output 2>&1
+reauth_exit=$?
+assert_equals "reauth.sh: a failed sign-in puts the old cookie back" "$(cat "${reauth_cookie}")" "old X-APPLE-WEBAUTH-HSA-TRUST"
+assert_equals "reauth.sh: a failed sign-in puts the old session file back" "$(cat "${reauth_cookie}.session")" "old session"
+assert_equals "reauth.sh: a failed sign-in exits non-zero" "${reauth_exit}" "1"
+assert_contains "reauth.sh: a failed sign-in says the cookie was put back" "$(cat /tmp/icloudpd_test_reauth_output)" "The previous cookie has been put back"
+assert_equals "reauth.sh: a failed sign-in leaves no backup files" "$(reauth_leftovers)" "0"
+
+reauth_reset; reauth_seed_old_cookie
+REAUTH_FAKE=mfa /bin/ash ./reauth.sh >/tmp/icloudpd_test_reauth_output 2>&1
+reauth_exit=$?
+assert_equals "reauth.sh: a successful sign-in keeps the new cookie" "$(cat "${reauth_cookie}")" "new X-APPLE-WEBAUTH-HSA-TRUST"
+assert_equals "reauth.sh: a successful sign-in keeps the new session file" "$(cat "${reauth_cookie}.session")" "new session"
+assert_equals "reauth.sh: a successful sign-in exits zero" "${reauth_exit}" "0"
+assert_equals "reauth.sh: a successful sign-in leaves no backup files" "$(reauth_leftovers)" "0"
+
+reauth_reset; reauth_seed_old_cookie
+REAUTH_FAKE=web /bin/ash ./reauth.sh >/tmp/icloudpd_test_reauth_output 2>&1
+assert_equals "reauth.sh: a new cookie without the trust token doesn't replace one that has it" "$(cat "${reauth_cookie}")" "old X-APPLE-WEBAUTH-HSA-TRUST"
+
+reauth_reset
+REAUTH_FAKE=web /bin/ash ./reauth.sh >/tmp/icloudpd_test_reauth_output 2>&1
+reauth_exit=$?
+assert_equals "reauth.sh: with no old cookie, a new cookie is kept" "$(cat "${reauth_cookie}")" "new web only"
+assert_equals "reauth.sh: with no old cookie, a new cookie exits zero" "${reauth_exit}" "0"
+
+reauth_reset
+REAUTH_FAKE=fail /bin/ash ./reauth.sh >/tmp/icloudpd_test_reauth_output 2>&1
+reauth_exit=$?
+assert_equals "reauth.sh: with no old cookie, a failed sign-in exits non-zero" "${reauth_exit}" "1"
+assert_contains "reauth.sh: with no old cookie, a failed sign-in says so" "$(cat /tmp/icloudpd_test_reauth_output)" "there was no previous cookie to put back"
+
+reauth_reset
+rm -f /opt/icloudpd/bin/icloudpd /tmp/icloudpd_test_reauth_output /config/icloudpd.conf
+if [ -n "${reauth_conf_saved}" ]
+then
+   mv "${reauth_conf_saved}" /config/icloudpd.conf
+fi
 
 printf '\n%s test(s), %s failure(s)\n' "${tests_run}" "${tests_failed}"
 [ "${tests_failed}" -eq 0 ]

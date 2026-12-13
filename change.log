@@ -1,8 +1,28 @@
+13/12/2026
+
+ - Synced with upstream build 1387 (12/12/2026), which updates iCloudPD to 1.36.2. That release sends the X-Apple-Frame-Id header when signing in; without it Apple has answered the first sign-in step with "503 Service Temporarily Unavailable" since December 2026 ("Apple iCloud is temporary refusing to serve icloudpd", icloud_photos_downloader issue #1557), so neither --Initialise nor reauth.sh could sign in
+ - reauth.sh no longer deletes the current cookie before signing in. It moves the cookie and session file aside, and puts them back if the sign-in doesn't produce a cookie that is at least as good (no cookie at all, or one without multi-factor authentication when the old one had it). A refused sign-in used to leave the container with no cookie, which stopped downloads even though the old cookie was still valid
+ - The base image stays pinned to alpine:3.24.4, and ignore_indexing_state is kept: upstream still has no equivalent option
+ - Added tests for reauth.sh to tests/run_tests.sh
+
+12/12/2026
+
+ - Updated the packaged iCloudPD release to 1.36.2.
+ - Added the **mfa_no_auto_push** option to suppress the automatic trusted-device prompt before requesting an MFA code, and enabled the **adjusted** Live Photo video size for matching edited videos to edited stills.
+ - Documented iCloudPD's safer **auto_delete** behavior, including the initial baseline scan and the requirement for two complete scans and Recently Deleted confirmation before removing unchanged local files. When **skip_live_photos** is enabled, **delete_after_download** now leaves the Live Photo in iCloud because its video was skipped.
+ - The upstream update also fixes duplicate-name Live Photo video downloads, handles damaged or undated assets more safely, redacts sensitive sign-in request details from debug logs, and resolves Apple's sign-in 503 response while improving download throughput.
+
 07/12/2026
 
  - Synced with upstream build 1385 (28/11/2026), which updates iCloudPD to 1.35.0 and adds the exclude_filename, live_photo_directory, screenshot_directory, skip_screenshots, temp_suffix and video_directory options. iCloudPD 1.35.0 fixes a resumed download that received the whole file corrupting the image, saves a file only when it has the size iCloud reports, and runs the indexing check once per run instead of twice
  - The base image is pinned to alpine:3.24.4 rather than upstream's alpine:latest, so a rebuild can't silently change Alpine (and with it Python) underneath iCloudPD
  - ignore_indexing_state is kept: upstream still has no equivalent option
+
+28/11/2026
+
+ - Updated the packaged iCloudPD release from 1.32.3 to 1.35.0 and added a source-build Dockerfile that builds iCloudPD from upstream source with PR-1335 applied.
+ - Added support for XMP sidecars, including an XMP-only mode that creates sidecars without downloading media.
+ - Exposed iCloudPD options to skip screenshots, exclude filenames by pattern, customize the temporary download-file suffix, and save Live Photo videos, screenshots and regular videos to separate directories.
 
 23/11/2026
 
@@ -11,6 +31,11 @@
  - With that option iCloudPD ends a run with "All photos and videos that iCloud listed have been downloaded, but the listing may be incomplete" rather than "All photos and videos have been downloaded". The completion check added on 15/10/2026 now accepts that wording as a finished run, otherwise the option would turn every download into a failure. The container logs a warning after such a run, so it isn't mistaken for a complete one
  - The container halts on startup if ignore_indexing_state is combined with auto_delete, delete_after_download or keep_icloud_recent_only. iCloudPD refuses those combinations too: an incomplete listing must never lead to deletions
  - Added tests for the option and the completion check to tests/run_tests.sh
+
+25/10/2026
+
+ - Removed the unused `force_gid` setting; it has had no effect since the user/group changes in 2024.
+ - Fixed the local-user check so it matches the complete GID field in `/etc/passwd`, rather than treating a matching GID prefix as a match.
 
 15/10/2026
 
