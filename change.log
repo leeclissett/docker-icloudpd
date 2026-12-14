@@ -1,3 +1,7 @@
+14/12/2026
+
+ - With ignore_indexing_state, the end-of-run warning "Everything iCloud listed has been downloaded, but the listing may be incomplete" is now logged only when iCloudPD got to the end of the run. It used to be logged after a run that stopped part-way too (seen when iCloud answered "Bad Gateway (502)" during the listing), where it was untrue. Log wording only: such a run was already reported as a failure
+
 13/12/2026
 
  - Synced with upstream build 1387 (12/12/2026), which updates iCloudPD to 1.36.2. That release sends the X-Apple-Frame-Id header when signing in; without it Apple has answered the first sign-in step with "503 Service Temporarily Unavailable" since December 2026 ("Apple iCloud is temporary refusing to serve icloudpd", icloud_photos_downloader issue #1557), so neither --Initialise nor reauth.sh could sign in
