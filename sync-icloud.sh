@@ -258,8 +258,10 @@ warn_if_indexing_state_ignored()
 {
    # iCloudPD says so itself, but as one line among thousands. Repeat it at the end of the run,
    # from line ${1} of the sync log, so a download that may be incomplete isn't mistaken for a
-   # complete one.
-   if tail -n +"${1}" /tmp/icloudpd/icloudpd_sync.log 2>/dev/null | grep -q "continuing because of --ignore-indexing-state"
+   # complete one. Only for a run that got to the end: one that stopped part-way (e.g. iCloud
+   # answered "Bad Gateway (502)" during the listing) has not downloaded everything iCloud listed,
+   # and the failure handling reports it.
+   if tail -n +"${1}" /tmp/icloudpd/icloudpd_sync.log 2>/dev/null | grep -q "continuing because of --ignore-indexing-state" && tail -n +"${1}" /tmp/icloudpd/icloudpd_sync.log 2>/dev/null | grep -qE "All (photos and videos|photos|videos) that iCloud listed have been downloaded"
    then
       log_warning "iCloud reported the photo library as still indexing and ignore_indexing_state is set, so iCloudPD carried on. Everything iCloud listed has been downloaded, but the listing may be incomplete"
    fi

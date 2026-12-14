@@ -400,6 +400,18 @@ export FAKE_OUTPUT="${indexing_ignored}\n${not_indexed}" FAKE_EXIT=0
 download_photos >/dev/null
 assert_equals "download_photos: ignored indexing state without the completion message is a failure" \
    "$(cat /tmp/icloudpd/icloudpd_download_exit_code)" "1"
+assert_equals "download_photos: a run that did not finish logs no 'everything listed has been downloaded' warning" \
+   "$(wc -l < "${warnings_logged}" | tr -d ' ')" "0"
+
+# Seen on 14 Dec 2026: iCloud answered 502 near the end of the listing, and the wrapper still said
+# everything listed had been downloaded.
+: > "${warnings_logged}"
+export FAKE_OUTPUT="${indexing_ignored}\n2026-12-14 12:48:46 ERROR    Bad Gateway (502)" FAKE_EXIT=1
+download_photos >/dev/null
+assert_equals "download_photos: a run stopped by a server error is a failure" \
+   "$(cat /tmp/icloudpd/icloudpd_download_exit_code)" "1"
+assert_equals "download_photos: a run stopped by a server error logs no 'everything listed has been downloaded' warning" \
+   "$(wc -l < "${warnings_logged}" | tr -d ' ')" "0"
 
 : > "${warnings_logged}"
 export FAKE_OUTPUT="${completed}" FAKE_EXIT=0
